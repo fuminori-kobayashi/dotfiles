@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # コミットする内容に機密情報がないかを Betterleaks で調べる pre-commit フック。
+# 非公開にしている語 (非公開のリポジトリの名前など) がないかも調べる (githooks/check-private-terms)。
 # 1日に1回、Homebrew で Betterleaks のアップデートを確認し、あればアップデートするかを聞く
 # （断ったときは次の日にまた聞く。端末がないときは確認せず、端末での確認を促す表示だけを出す）。
 #
@@ -60,6 +61,9 @@ update_betterleaks() {
       ;;
   esac
 }
+
+# 非公開にしている語 (非公開のリポジトリの名前など) がないか (githooks/check-private-terms)
+"$(dirname "$0")/check-private-terms" staged || exit 1
 
 if ! command -v betterleaks >/dev/null 2>&1 && ! command -v brew >/dev/null 2>&1; then
   echo "betterleaks が見つかりません。brew install betterleaks で入れてからコミットしてください" >&2

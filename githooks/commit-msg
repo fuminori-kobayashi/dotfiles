@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # コミットメッセージに機密情報がないかを Betterleaks で調べる commit-msg フック。
+# 非公開にしている語 (非公開のリポジトリの名前など) がないかも調べる (githooks/check-private-terms)。
 # pre-commit フックが調べるのはコミットするファイルの変更だけで、メッセージは調べられないため
 # (履歴をまとめて調べる betterleaks git も、メッセージは見ない)。
 # amend でメッセージだけを書き換えたときも動く。
@@ -11,13 +12,17 @@ set -u
 
 msg_file=$1
 
+# 非公開にしている語 (非公開のリポジトリの名前など) がないか (githooks/check-private-terms)
+"$(dirname "$0")/check-private-terms" msg "$msg_file" || exit 1
+
 if ! command -v betterleaks >/dev/null 2>&1; then
   echo "betterleaks が見つからないので、コミットメッセージを調べられません。入れてからコミットしてください" >&2
   exit 1
 fi
 
-# git が付ける説明のコメント行 (# で始まる行) は、コミットに残らないので除いて調べる
-git stripspace --strip-comments <"$msg_file" |
+# # で始まる行も調べる (git commit -m や -F では、# の行もコミットに残るため)。
+# git commit -v で付く差分 (>8 の切り取り線から後ろ) は、コミットに残らないので除く
+sed '/^# -* >8 -*$/,$d' "$msg_file" |
   betterleaks stdin --redact --no-banner --confidence low
 rc=$?
 if [ "$rc" -ne 0 ]; then

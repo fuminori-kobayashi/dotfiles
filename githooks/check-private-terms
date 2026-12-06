@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# 非公開にしている語 (非公開のリポジトリの名前など) を、コミットメッセージやコミットする変更に書いていないかを調べる。
+# git のフックではなく、commit-msg と pre-commit から呼ぶ:
+#   check-private-terms msg <メッセージのファイル>   コミットメッセージ (# の行も。git commit -v の差分は除く)
+#   check-private-terms staged                      ステージした変更の、足した行とファイルのパス
+#
+# 調べる語は、リポジトリの外の、手元だけのファイルに、1 行に 1 つ書く
+# (リポジトリに入れると、一覧そのものが公開されるため)。# で始まる行と空行は飛ばす。大文字小文字は問わない。
+#   ${XDG_CONFIG_HOME:-~/.config}/git-private-terms   (GIT_PRIVATE_TERMS_FILE で変えられる)
+# ファイルがなければ、何も調べない。
+# このリポジトリ自身の名前 (フォルダ名と origin の名前) は、一覧にあっても調べない
+# (非公開のリポジトリで、自分の名前を書けるように)。
+# 名前を書かずに中身を説明したもの (「〇〇をするリポジトリ」など) は見つけられない。
+
+set -u
+
+# バイト単位で比べる (UTF-8 でないファイルでも、awk が文字を読みまちがえないように)。
+# 大文字小文字を問わないのは英字だけになるが、日本語などには大文字小文字がないので困らない
+export LC_ALL=C
+
+terms_file=${GIT_PRIVATE_TERMS_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/git-private-terms}
+[ -f "$terms_file" ] || exit 0
+
+lower() {
+  printf '%s' "$1" | tr '[:upper:]' '[:lower:]'
+}
+
+# このリポジトリ自身の名前
+self=""
+if top=$(git rev-parse --show-toplevel 2>/dev/null); then
+  self+=" $(lower "${top##*/}") "
+fi
+if url=$(git remote get-url origin 2>/dev/null); then
+  url=${url%/}
+  url=${url%.git}
+  self+=" $(lower "${url##*[/:]}") "
+fi
+
+tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/private-terms.XXXXXX") || exit 1
+trap 'rm -rf "$tmp_dir"' EXIT
+pat=$tmp_dir/patterns
+
+: >"$pat"
+while IFS= read -r t || [ -n "$t" ]; do
+  t=${t%$'\r'}
+  # 前後の空白を除く
+  t=${t#"${t%%[![:space:]]*}"}
+  t=${t%"${t##*[![:space:]]}"}
+  case $t in
+    '' | '#'*) continue ;;
+  esac
+  case $self in
+    *" $(lower "$t") "*) continue ;;
+  esac
+  printf '%s\n' "$t" >>"$pat"
+done <"$terms_file"
+[ -s "$pat" ] || exit 0
+
+# 標準入力の「場所<TAB>本文」の行から、本文に語があるものを「場所: 見つけた語」にして出す
+find_terms() {
+  awk '
+    NR == FNR { orig[++n] = $0; p[n] = tolower($0); next }
+    {
+      i = index($0, "\t")
+      where = substr($0, 1, i - 1)
+      text = tolower(substr($0, i + 1))
+      found = ""
+      for (k = 1; k <= n; k++)
+        if (index(text, p[k])) found = found (found == "" ? "" : ", ") orig[k]
+      if (found != "") printf "private-terms:   %s: %s\n", where, found
+    }
+  ' "$pat" -
+}
+
+case ${1:-} in
+  msg)
+    # # で始まる行も調べる (git commit -m や -F では、# の行もコミットに残るため)。
+    # git commit -v で付く差分 (>8 の切り取り線から後ろ) は、コミットに残らないので除く
+    hits=$(sed '/^# -* >8 -*$/,$d' "$2" | awk '{ printf "%d 行目\t%s\n", NR, $0 }' | find_terms)
+    [ -z "$hits" ] && exit 0
+    echo "private-terms: コミットメッセージに、非公開にしている語があります。取り除いてください。" >&2
+    printf '%s\n' "$hits" >&2
+    echo "private-terms:   (一覧: $terms_file。書いたメッセージは .git/COMMIT_EDITMSG に残っています)" >&2
+    exit 1
+    ;;
+  staged)
+    # ファイルのパスを「パス<TAB>パス」に、足した行を「パス:行番号<TAB>本文」にする
+    hits=$(
+      {
+        git -c core.quotepath=false diff --cached --name-only --diff-filter=d |
+          awk '{ printf "%s\t%s\n", $0, $0 }'
+        git -c core.quotepath=false diff --cached -U0 --no-color --no-ext-diff --diff-filter=d |
+          awk '
+            /^\+\+\+ / { path = substr($0, 7); sub(/\t$/, "", path); next }
+            /^@@ / { split($3, a, ","); line = substr(a[1], 2) + 0; next }
+            /^\+/ { printf "%s:%d\t%s\n", path, line, substr($0, 2); line++ }
+          '
+      } | find_terms
+    )
+    [ -z "$hits" ] && exit 0
+    echo "private-terms: コミットする変更に、非公開にしている語があります。取り除いてください。" >&2
+    printf '%s\n' "$hits" >&2
+    echo "private-terms:   (一覧: $terms_file)" >&2
+    exit 1
+    ;;
+  *)
+    echo "使い方: check-private-terms msg <メッセージのファイル> | staged" >&2
+    exit 2
+    ;;
+esac

@@ -34,6 +34,12 @@ clone したら `git config core.hooksPath githooks` を実行し、コミット
 
 - `githooks/pre-commit`：コミットするファイルの変更を調べる。
 - `githooks/commit-msg`：コミットメッセージを調べる（amend でメッセージだけを変えたときも）。pre-commit はメッセージを調べられず、履歴をまとめて調べる `betterleaks git` もメッセージは見ないため。
+  `git commit -m` や `-F` では `#` の行もコミットに残るので、`#` の行も調べる（`git commit -v` で付く差分は除く）。
+- `githooks/check-private-terms`：2 つのフックから呼ぶ。非公開のリポジトリの名前など、公開したくない語が、コミットメッセージや足した行、ファイルのパスにないかを調べる。
+  語は、リポジトリの外の `~/.config/git-private-terms`（`$XDG_CONFIG_HOME` があればその下）に 1 行に 1 つ書く。一覧そのものを公開しないため。
+  `#` で始まる行と空行は飛ばし、大文字小文字は問わない。ファイルがなければ調べない。
+  今いるリポジトリ自身の名前（フォルダ名と origin の名前）は、一覧にあっても調べない（非公開のリポジトリでは、自分の名前を書けるように）。
+  名前を書かずに中身を説明したものは見つけられない。
 
 端末がない（Claude Code などのエージェント、エディタの git 連携など）ときは、pre-commit は Betterleaks のアップデートを確認せず、`betterleaks: [要対応]` と表示するだけにする（端末からコミットすれば聞かれる。それまでは、端末のないコミットのたびに表示される）。
 エージェントへの指示は [AGENTS.md](AGENTS.md) に書いている。Claude Code では `.claude/hooks/guard-git-hooks.sh` が、フックを飛ばすコマンド（`--no-verify`、`git commit -n`、`core.hooksPath` の変更）を止める。

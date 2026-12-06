@@ -14,7 +14,7 @@ macOS、Linux、WSL (Ubuntu)、Windows の MSYS2 で使う。MSYS2 で使うと�
 
 - Emacs 27.2 以降。MELPA のパッケージ（`web-mode`、`flycheck`、`prettier-js`、`company`、`copilot` など）と ripgrep が要る。
 - tmux 3.2 以降。prefix は `C-j`（下の表）。Linux (X11) ではマウス選択がクリップボードにコピーされない。
-- Betterleaks（pre-commit フックで使う）。`brew install betterleaks` で入れる。
+- Betterleaks（pre-commit と commit-msg のフックで使う）。`brew install betterleaks` で入れる。
   Linux / WSL は [Homebrew on Linux](https://docs.brew.sh/Homebrew-on-Linux) を入れ、`brew shellenv` の行を `~/.bashrc` などに足して PATH を通しておく。
 
 ## tmux のキーバインド
@@ -30,4 +30,7 @@ macOS、Linux、WSL (Ubuntu)、Windows の MSYS2 で使う。MSYS2 で使うと�
 | `C-j C-l` | rotate-window（ペインの並びを回す） | `C-j C-o` |
 
 API キーなどの秘密情報は `.env` や `*.local` に分ける（`.gitignore` で除外している）。
-clone したら `git config core.hooksPath githooks` を実行し、コミット時に Betterleaks で機密情報を調べる pre-commit フックを有効にする。
+clone したら `git config core.hooksPath githooks` を実行し、コミット時に Betterleaks で機密情報を調べるフックを有効にする。
+
+- `githooks/pre-commit`：コミットするファイルの変更を調べる。
+- `githooks/commit-msg`：コミットメッセージを調べる（amend でメッセージだけを変えたときも）。pre-commit はメッセージを調べられず、履歴をまとめて調べる `betterleaks git` もメッセージは見ないため。

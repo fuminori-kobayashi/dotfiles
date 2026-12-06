@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# コミットメッセージに機密情報がないかを Betterleaks で調べる commit-msg フック。
+# pre-commit フックが調べるのはコミットするファイルの変更だけで、メッセージは調べられないため
+# (履歴をまとめて調べる betterleaks git も、メッセージは見ない)。
+# amend でメッセージだけを書き換えたときも動く。
+#
+# 有効にする: git config core.hooksPath githooks (pre-commit といっしょに有効になる)
+# 一時的に飛ばす: git commit --no-verify
+
+set -u
+
+msg_file=$1
+
+if ! command -v betterleaks >/dev/null 2>&1; then
+  echo "betterleaks が見つからないので、コミットメッセージを調べられません。入れてからコミットしてください" >&2
+  exit 1
+fi
+
+# git が付ける説明のコメント行 (# で始まる行) は、コミットに残らないので除いて調べる
+git stripspace --strip-comments <"$msg_file" |
+  betterleaks stdin --redact --no-banner --confidence low
+rc=$?
+if [ "$rc" -ne 0 ]; then
+  echo "betterleaks: コミットメッセージに、機密情報らしいものがあります。メッセージから取り除いてください。" >&2
+  echo "betterleaks:   (書いたメッセージは .git/COMMIT_EDITMSG に残っています)" >&2
+fi
+exit "$rc"

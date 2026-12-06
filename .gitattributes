@@ -1,5 +1,6 @@
 # シェルスクリプトは Windows で checkout しても LF のままにする（CRLF だと shebang が壊れる）
 githooks/* text eol=lf
+*.sh text eol=lf
 claude/claude-notepad text eol=lf
 claude/claude-notepad-popup text eol=lf
 # バッチファイルは cmd.exe が LF だと誤動作することがあるので CRLF にする

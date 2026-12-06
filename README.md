@@ -34,3 +34,7 @@ clone したら `git config core.hooksPath githooks` を実行し、コミット
 
 - `githooks/pre-commit`：コミットするファイルの変更を調べる。
 - `githooks/commit-msg`：コミットメッセージを調べる（amend でメッセージだけを変えたときも）。pre-commit はメッセージを調べられず、履歴をまとめて調べる `betterleaks git` もメッセージは見ないため。
+
+端末がない（Claude Code などのエージェント、エディタの git 連携など）ときは、pre-commit は Betterleaks のアップデートを確認せず、`betterleaks: [要対応]` と表示するだけにする（端末からコミットすれば聞かれる。それまでは、端末のないコミットのたびに表示される）。
+エージェントへの指示は [AGENTS.md](AGENTS.md) に書いている。Claude Code では `.claude/hooks/guard-git-hooks.sh` が、フックを飛ばすコマンド（`--no-verify`、`git commit -n`、`core.hooksPath` の変更）を止める。
+コマンドを簡単に字句解析して判定する（引用符で囲んだコミットメッセージや、ヒアドキュメントの中身では止めない）。jq か python3 が要る（どちらもないと、git を含むコマンドを止める）。

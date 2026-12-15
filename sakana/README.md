@@ -45,6 +45,28 @@ sakana() {
 - Emacs を開いている間は、Sakana Code の入力欄とフッターが消え、エディタが終わるまで戻らない。
   後ろの画面（会話）は残る。
 
+## 入力欄で Emacs のキーバインドを使う（任意）
+
+Sakana Code の入力欄は Emacs ではないので、`C-f` / `C-b` / `C-p` / `C-n` / `C-h` は使えない。
+tmux のキー割り当てで、前面が `sakana` のときだけ矢印や Backspace に置き換えられる。
+リポジトリの [.tmux.conf](../.tmux.conf) に入れてある（tmux の中だけで効く）。
+
+```tmux
+bind -n C-f if-shell -F '#{==:#{pane_current_command},sakana}' 'send-keys Right'  'send-keys C-f'
+bind -n C-b if-shell -F '#{==:#{pane_current_command},sakana}' 'send-keys Left'   'send-keys C-b'
+bind -n C-p if-shell -F '#{==:#{pane_current_command},sakana}' 'send-keys Up'     'send-keys C-p'
+bind -n C-n if-shell -F '#{==:#{pane_current_command},sakana}' 'send-keys Down'   'send-keys C-n'
+bind -n C-h if-shell -F '#{==:#{pane_current_command},sakana}' 'send-keys BSpace' 'send-keys C-h'
+```
+
+- 前面のプロセス名が `sakana` のときだけ変換し、それ以外は元のキーをそのまま送る。
+  Emacs のフローティングペイン（前面は `emacs`）やシェルでは、今までどおりに動く。
+- `C-p` / `C-n` は Sakana Code の `↑` / `↓` の動きになる。複数行の下書きでは行移動、
+  端では履歴の前後になる（Emacs の `C-p` / `C-n` とは少し違う）。
+- `C-b` は tmux の既定の prefix とぶつかる。この設定は prefix を `C-j` にしているので空いている。
+  prefix を `C-b` に戻すときは、`C-b` の行を消す。
+- 設定を変えたら `tmux source ~/.tmux.conf` で反映する。
+
 ## Claude Code との違い
 
 - キーは `C-g`（Claude Code は `C-x C-e`）。

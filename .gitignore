@@ -14,3 +14,7 @@ auto-save-list/
 *.local
 *.local.*
 settings.local.json
+
+# Sakana Code のセッションと履歴（マシン固有）
+.sakana/sessions/
+.sakana/history.jsonl

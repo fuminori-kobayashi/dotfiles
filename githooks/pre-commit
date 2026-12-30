@@ -77,4 +77,8 @@ if ! command -v betterleaks >/dev/null 2>&1; then
   HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet betterleaks >&2 || exit 1
 fi
 
-exec betterleaks git --pre-commit --staged --redact --no-banner --confidence low
+# Betterleaks 2.0 で git --pre-commit --staged がなくなったので、差分を stdin に渡す。
+# pipefail は、git diff の失敗を見逃さないため
+set -o pipefail
+git diff --cached --no-ext-diff --no-textconv --no-color --src-prefix=a/ --dst-prefix=b/ |
+  betterleaks stdin --git-diff --redact --no-banner --confidence low

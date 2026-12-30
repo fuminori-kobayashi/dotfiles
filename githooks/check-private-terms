@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 非公開にしている語 (非公開のリポジトリの名前など) を、コミットメッセージやコミットする変更に書いていないかを調べる。
 # git のフックではなく、commit-msg と pre-commit から呼ぶ:
-#   check-private-terms msg <メッセージのファイル>   コミットメッセージ (# の行も。git commit -v の差分は除く)
+#   check-private-terms msg <メッセージのファイル>   コミットメッセージ (# の行も)
 #   check-private-terms staged                      ステージした変更の、足した行とファイルのパス
 #
 # 調べる語は、リポジトリの外の、手元だけのファイルに、1 行に 1 つ書く
@@ -75,11 +75,16 @@ find_terms() {
 case ${1:-} in
   msg)
     # # で始まる行も調べる (git commit -m や -F では、# の行もコミットに残るため)。
-    # git commit -v で付く差分 (>8 の切り取り線から後ろ) は、コミットに残らないので除く
-    hits=$(sed '/^# -* >8 -*$/,$d' "$2" | awk '{ printf "%d 行目\t%s\n", NR, $0 }' | find_terms)
+    # git commit -v で付く差分は、commit-msg が除いてから渡す
+    hits=$(awk '{ printf "%d 行目%s\t%s\n", NR, (/^#/ ? " (# の行)" : ""), $0 }' "$2" | find_terms)
     [ -z "$hits" ] && exit 0
     echo "private-terms: コミットメッセージに、非公開にしている語があります。取り除いてください。" >&2
     printf '%s\n' "$hits" >&2
+    case $hits in
+      *'(# の行)'*)
+        echo "private-terms:   (# の行も調べます。git が書いたブランチ名や未追跡のファイル名なら、その行を消してください)" >&2
+        ;;
+    esac
     echo "private-terms:   (一覧: $terms_file。書いたメッセージは .git/COMMIT_EDITMSG に残っています)" >&2
     exit 1
     ;;
@@ -89,11 +94,14 @@ case ${1:-} in
       {
         git -c core.quotepath=false diff --cached --name-only --diff-filter=d |
           awk '{ printf "%s\t%s\n", $0, $0 }'
-        git -c core.quotepath=false diff --cached -U0 --no-color --no-ext-diff --diff-filter=d |
+        git -c core.quotepath=false diff --cached -U0 --no-color --no-ext-diff \
+          --src-prefix=a/ --dst-prefix=b/ --diff-filter=d |
           awk '
-            /^\+\+\+ / { path = substr($0, 7); sub(/\t$/, "", path); next }
-            /^@@ / { split($3, a, ","); line = substr(a[1], 2) + 0; next }
-            /^\+/ { printf "%s:%d\t%s\n", path, line, substr($0, 2); line++ }
+            # +++ がファイル名なのは @@ より前だけ (後ろでは、++ で始まる行を足したもの)
+            /^diff --git / { header = 1; next }
+            header && /^\+\+\+ / { path = substr($0, 7); sub(/\t$/, "", path); next }
+            /^@@ / { header = 0; split($3, a, ","); line = substr(a[1], 2) + 0; next }
+            !header && /^\+/ { printf "%s:%d\t%s\n", path, line, substr($0, 2); line++ }
           '
       } | find_terms
     )

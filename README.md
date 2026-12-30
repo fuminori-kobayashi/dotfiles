@@ -44,4 +44,11 @@ clone したら `git config core.hooksPath githooks` を実行し、コミット
 
 端末がない（Claude Code などのエージェント、エディタの git 連携など）ときは、pre-commit は Betterleaks のアップデートを確認せず、`betterleaks: [要対応]` と表示するだけにする（端末からコミットすれば聞かれる。それまでは、端末のないコミットのたびに表示される）。
 エージェントへの指示は [AGENTS.md](AGENTS.md) に書いている。Claude Code では `.claude/hooks/guard-git-hooks.sh` が、フックを飛ばすコマンド（`--no-verify`、`git commit -n`、`core.hooksPath` の変更）を止める。
-コマンドを簡単に字句解析して判定する（引用符で囲んだコミットメッセージや、ヒアドキュメントの中身では止めない）。jq か python3 が要る（どちらもないと、git を含むコマンドを止める）。
+コマンドを簡単に字句解析して判定する（引用符で囲んだコミットメッセージや、ヒアドキュメントの中身では止めない。`bash -c` や `| bash` で実行するものは調べる）。jq か python3 が要る（どちらもないと、git を含むコマンドを止める）。
+
+フックやガードを変えたら、テストを実行する（一時ディレクトリの中で動き、このリポジトリや `~/.config` は変えない）。
+
+```sh
+tests/guard-git-hooks.sh
+tests/private-terms.sh
+```

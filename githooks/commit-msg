@@ -10,7 +10,17 @@
 
 set -u
 
-msg_file=$1
+# # で始まる行も調べる (git commit -m や -F では、# の行もコミットに残るため)。
+# git commit -v で付く差分 (>8 の切り取り線から後ろ) は、コミットに残らないので除く。
+# エディタを使わないとき (-m、-F など) は差分が付かず、切り取り線から後ろもコミットに残るので、除かない
+# (このとき git は GIT_EDITOR を : にしてフックを呼ぶ)
+msg_file=$(mktemp "${TMPDIR:-/tmp}/commit-msg.XXXXXX") || exit 1
+trap 'rm -f "$msg_file"' EXIT
+if [ "${GIT_EDITOR:-}" = : ]; then
+  cat "$1" >"$msg_file" || exit 1
+else
+  sed '/^# -\{24\} >8 -\{24\}$/,$d' "$1" >"$msg_file" || exit 1
+fi
 
 # 非公開にしている語 (非公開のリポジトリの名前など) がないか (githooks/check-private-terms)
 "$(dirname "$0")/check-private-terms" msg "$msg_file" || exit 1
@@ -20,13 +30,12 @@ if ! command -v betterleaks >/dev/null 2>&1; then
   exit 1
 fi
 
-# # で始まる行も調べる (git commit -m や -F では、# の行もコミットに残るため)。
-# git commit -v で付く差分 (>8 の切り取り線から後ろ) は、コミットに残らないので除く
-sed '/^# -* >8 -*$/,$d' "$msg_file" |
-  betterleaks stdin --redact --no-banner --confidence low
+betterleaks stdin --redact --no-banner --confidence low <"$msg_file"
 rc=$?
-if [ "$rc" -ne 0 ]; then
+if [ "$rc" -eq 1 ]; then
   echo "betterleaks: コミットメッセージに、機密情報らしいものがあります。メッセージから取り除いてください。" >&2
   echo "betterleaks:   (書いたメッセージは .git/COMMIT_EDITMSG に残っています)" >&2
+elif [ "$rc" -ne 0 ]; then
+  echo "betterleaks: エラーで、コミットメッセージを調べられませんでした (終了コード $rc)。" >&2
 fi
 exit "$rc"

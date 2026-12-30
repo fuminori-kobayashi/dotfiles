@@ -2,13 +2,16 @@
 # Claude Code の PreToolUse フック (.claude/settings.json から、Bash・Monitor・PowerShell のツールで呼ぶ)。
 # Claude が git のフック (githooks/ の Betterleaks の検査) を飛ばすコマンドを実行しようとしたら止める。
 #   - git の --no-verify (git commit、git push など)、git commit の -n (-an のようにまとめたものも)
-#   - core.hooksPath を githooks 以外にする・外す (git config、git -c、git --config-env。大文字小文字は問わない)
+#   - core.hooksPath を githooks 以外にする・外す (git config、git -c、git --config-env、
+#     環境変数 GIT_CONFIG_KEY_<n>・GIT_CONFIG_PARAMETERS。大文字小文字は問わない)
 # コマンドを簡単に字句解析してから調べる:
 #   - ; && || | & 改行、( )、$( )、` ` で区切った、1 つずつのコマンドを調べる
-#   - 引用符で囲んだ、空白を含む文字列 (コミットメッセージなど) の中身は見ない。中の $( ) と ` ` は調べる
-#   - ヒアドキュメントの中身は見ない。ただし bash、sh、ssh などに渡すものは、コマンドとして調べる。
+#   - 引用符で囲んだ、空白を含む文字列 (コミットメッセージなど) の中身は見ない。中の $( ) と ` ` は調べる。
+#     bash -c、sh -c などに渡す文字列は、コマンドとして調べる
+#   - ヒアドキュメントの中身は見ない。ただし bash、sh、ssh などに渡すもの (| bash も) は、コマンドとして調べる。
 #     終わりの行が見つからないとき (<< を誤って見つけたときなど) も、中身を調べる
-#   - core.hooksPath の値を読むだけのコマンド (git config --get、grep など) は止めない
+#   - core.hooksPath の値を読むだけのコマンド (git config --get、grep など) は止めない。
+#     echo、printf、grep、rg の引数に書いただけのものも止めない
 # 文字列での判定なので、わざと書き方を変えた回避 (eval、変数に入れたコマンド、.git/config の直接の書き換えなど) までは防げない。
 # ユーザーが端末で打つコマンドには関係しない。
 # 終了コード 2 で止めると、標準エラーの内容が Claude に伝わる。
@@ -56,7 +59,7 @@ IFS= read -r re_heredoc <<'RE'
 (^|[^<])<<(-?)[[:space:]]*('([^']*)'|"([^"]*)"|\\?([^][:space:]<>;&|()'"]+))
 RE
 # 中身をコマンドとして実行するもの (bash <<EOF など)
-re_shell='(^|[[:space:]/])(bash|sh|zsh|dash|ksh|ssh)([[:space:]]|$)'
+re_shell='(^|[[:space:]/])(bash|sh|zsh|dash|ksh|ssh)([[:space:];&|)]|$)'
 
 text=${cmd//$'\r'/}
 stripped="" body="" delim="" strip_tabs=0
@@ -79,7 +82,13 @@ while IFS= read -r l || [[ -n $l ]]; do
     st=${BASH_REMATCH[2]}
     pre=${l%%<<*}
     pre=${pre##*[;\&\|\(]}
-    if [[ -n $d && ! $pre =~ $re_shell ]]; then
+    # cat <<EOF | bash のように、後ろのパイプで渡すもの
+    post=${l#*<<}
+    case $post in
+      *'|'*) post=${post#*|} ;;
+      *) post="" ;;
+    esac
+    if [[ -n $d && ! $pre =~ $re_shell && ! $post =~ $re_shell ]]; then
       delim=$d
       if [[ -n $st ]]; then strip_tabs=1; else strip_tabs=0; fi
     fi
@@ -118,6 +127,23 @@ norm() {
   esac
 }
 
+# $1 を別のコマンドとして字句解析し、NESTED に足す
+lex_sub() {
+  local sT=$T sI=$I sN=$N sW=$W sWB=$WB
+  T=$1 I=0 N=${#1} WB=0 W=${1:0:WS}
+  lex_u 0
+  NESTED+=$'\n'$L_OUT
+  T=$sT I=$sI N=$sN W=$sW WB=$sWB
+}
+
+# bash -c '...' のように、引用符の文字列 $2 をコマンドとして実行するものなら、中身も調べる。
+# $1 は、文字列の前までの字句解析の結果
+re_shell_c='(^|[[:space:]/])(bash|sh|zsh|dash|ksh)[[:space:]]+([^[:space:]]+[[:space:]]+)*-[A-Za-z]*c[[:space:]]+[$]?$'
+check_shell_c() {
+  [[ $2 == *[[:space:]]* && ${1##*$'\n'} =~ $re_shell_c ]] && lex_sub "$2"
+  return 0
+}
+
 # 引用符の外。$1 が 1 なら、対応する ) で終わる。結果は L_OUT
 lex_u() {
   local close=$1 o="" c q
@@ -140,13 +166,16 @@ lex_u() {
           [[ $C == "'" ]] && break
           q+=$C
         done
+        check_shell_c "$o" "$q"
         norm "$q"
         o+=$R
         ;;
       '"')
         I=$((I + 1))
         lex_dq
-        o+=$R
+        q=$R
+        check_shell_c "$o" "$RAW"
+        o+=$q
         ;;
       '`')
         I=$((I + 1))
@@ -199,7 +228,8 @@ lex_u() {
   L_OUT=$o
 }
 
-# "" の中。結果 (1 語) は R
+# "" の中。結果 (1 語) は R、\ を外した中身は RAW
+RAW=""
 lex_dq() {
   local s="" c nested=0
   while (( I < N )); do
@@ -239,11 +269,12 @@ lex_dq() {
     esac
   done
   if (( nested )); then R=_Q_; else norm "$s"; fi
+  RAW=$s
 }
 
 # `` の中。中身を別のコマンドとして字句解析し、NESTED に足す
 lex_bt() {
-  local s="" c sT sI sN sW sWB
+  local s="" c
   while (( I < N )); do
     at $I
     c=$C
@@ -263,11 +294,7 @@ lex_bt() {
         ;;
     esac
   done
-  sT=$T sI=$I sN=$N sW=$W sWB=$WB
-  T=$s I=0 N=${#s} WB=0 W=${s:0:WS}
-  lex_u 0
-  NESTED+=$'\n'$L_OUT
-  T=$sT I=$sI N=$sN W=$sW WB=$sWB
+  lex_sub "$s"
 }
 
 lex_u 0
@@ -382,9 +409,25 @@ check_config() {
 # git の呼び出し (/usr/bin/git なども)。大文字小文字は問わない (Windows、macOS では Git でも動くため)
 re_git='(^|[[:space:]/])[Gg][Ii][Tt]([[:space:]]+(.*))?$'
 
+# 環境変数での core.hooksPath の指定 (コマンドの前、env、export)
+re_env='^[[:space:]]*((env|export|sudo)[[:space:]]+)*([A-Za-z_][A-Za-z_0-9]*=[^[:space:]]*[[:space:]]+)*GIT_CONFIG_(KEY_[0-9]+=core[.]hookspath|PARAMETERS=[^[:space:]]*core[.]hookspath)'
+check_env() {
+  local r=1
+  shopt -s nocasematch
+  [[ $1 =~ $re_env ]] && r=0
+  shopt -u nocasematch
+  (( r )) || block "core.hooksPath の変更 (環境変数 GIT_CONFIG_*)"
+}
+
 check_seg() {
   local seg=$1 rest x k sub
   local -a w
+  check_env "$seg"
+  # 引数を表示・検索するだけで、実行しないコマンド
+  read -r x rest <<<"$seg"
+  case $x in
+    echo | printf | grep | rg) return 0 ;;
+  esac
   [[ $seg =~ $re_git ]] || return 0
   rest=${BASH_REMATCH[3]}
   read -r -a w <<<"$rest"

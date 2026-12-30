@@ -25,6 +25,7 @@ Prettier は `npm i -D prettier` で入れる。
 
 - ルールは2つの ESLint の設定で同じ。
 - ES Modules ではなくスクリプトとして解析する（`no-implicit-globals` を効かせるため）。
+  `eslint.config.mjs` では、`.mjs` だけは ES Modules として解析する。
   `import` を使うプロジェクトでは、`eslint.config.mjs` は `sourceType` を `'module'` に、
   `.eslintrc.json` は `"parserOptions": { "sourceType": "module" }` を足す。
 - 解析できる構文が違う。`eslint.config.mjs` は最新の構文まで、`.eslintrc.json` は ES2015（`env` の `es6`）まで。

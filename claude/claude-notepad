@@ -53,6 +53,11 @@ read pane pane_pid <<< "$(tmux new-pane -P -F '#{pane_id} #{pane_pid}' \
   -t "$TMUX_PANE" -c "$PWD" -x $w -y $h -X $x -Y $y \
   -T " Claude prompt (${TMUX_PANE#%}) " \
   "emacs -nw $args")"
+# ペインを開けなかったとき（tmux 3.8 未満など）は、編集せずに閉じたように見えないよう、エラーで終わる。
+if [[ -z "$pane" ]]; then
+  echo "claude-notepad: フローティングペインを開けませんでした（tmux 3.8 以降が要る。古い tmux では claude-notepad-popup を使う）" >&2
+  exit 1
+fi
 
 # new-pane は閉じるのを待たずに戻るので、ペインがなくなるまで待つ。
 # Emacs を終了したときだけでなく、ペインごと閉じたとき（kill-pane など）も戻れるように、

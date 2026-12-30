@@ -13,6 +13,7 @@ macOS、Linux、WSL (Ubuntu)、Windows の MSYS2 で使う。MSYS2 で使うと�
 ## 前提
 
 - Emacs 27.2 以降。MELPA のパッケージ（`web-mode`、`flycheck`、`prettier-js`、`company`、`copilot` など）と ripgrep が要る。
+  新しい PC では、最初の起動が `web-mode` が見つからないというエラーで止まる。`M-x package-refresh-contents`、`M-x package-install-selected-packages` でまとめて入れ、起動し直す。
 - tmux 3.2 以降。prefix は `C-j`（下の表）。Linux (X11) ではマウス選択がクリップボードにコピーされない。
 - Betterleaks 2.0 以降（pre-commit と commit-msg のフックで使う）。`brew install betterleaks` で入れる。
   Linux / WSL は [Homebrew on Linux](https://docs.brew.sh/Homebrew-on-Linux) を入れ、`brew shellenv` の行を `~/.bashrc` などに足して PATH を通しておく。

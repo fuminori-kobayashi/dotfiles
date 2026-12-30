@@ -28,6 +28,24 @@
 ;; ;; 初期化
 (package-initialize)
 
+;; 使うパッケージの一覧（package-selected-packages）。
+;; 新しい PC では、下の require がパッケージ不足で止まっても M-x package-install-selected-packages で
+;; まとめて入れられるように、require より前に置く。
+(custom-set-variables
+ ;; custom-set-variables was added by Custom.
+ ;; If you edit it by hand, you could mess it up, so be careful.
+ ;; Your init file should contain only one such instance.
+ ;; If there is more than one, they won't work right.
+ '(org-agenda-files nil)
+ '(package-selected-packages
+   '(add-node-modules-path company copilot diff-hl dumb-jump flycheck magit markdown-mode php-mode prettier-js rjsx-mode tide typescript-mode web-mode yaml-mode ztree)))
+(custom-set-faces
+ ;; custom-set-faces was added by Custom.
+ ;; If you edit it by hand, you could mess it up, so be careful.
+ ;; Your init file should contain only one such instance.
+ ;; If there is more than one, they won't work right.
+ )
+
 ;; load-pathに追加するフォルダ
 ;; 2つ以上指定する場合の形 -> (add-to-load-path "elisp" "xxx" "xxx")
 ;; $ mkdir ~/.emacs/elisp
@@ -97,7 +115,7 @@
 ;; タブにスペースを使用する
 ;; tab width
 (setq-default indent-tabs-mode nil)
-(setq tab-width 2)
+(setq-default tab-width 2)
 
 ;; javascript mode
 (setq js-indent-level 4)
@@ -197,9 +215,7 @@
 ;; M-x package-install => web-mode
 ;;-------------------------
 (require 'web-mode)
-(add-to-list 'auto-mode-alist '("\\.php\\'"   . web-mode))
 (add-to-list 'auto-mode-alist '("\\.html?\\'" . web-mode))
-(add-to-list 'auto-mode-alist '("\\.js\\'"   . web-mode))
 (add-to-list 'auto-mode-alist '("\\.css\\'"   . web-mode))
 (add-to-list 'auto-mode-alist '(".*\\.tsx\\'" . web-mode))
 
@@ -326,20 +342,6 @@
        (add-hook 'typescript-mode-hook #'add-node-modules-path) ;; for flycheck
        (add-hook 'typescript-mode-hook #'prettier-js-mode)))
 
-(custom-set-variables
- ;; custom-set-variables was added by Custom.
- ;; If you edit it by hand, you could mess it up, so be careful.
- ;; Your init file should contain only one such instance.
- ;; If there is more than one, they won't work right.
- '(org-agenda-files nil)
- '(package-selected-packages
-   '(add-node-modules-path company copilot diff-hl dumb-jump flycheck magit markdown-mode php-mode prettier-js rjsx-mode tide typescript-mode web-mode yaml-mode ztree)))
-(custom-set-faces
- ;; custom-set-faces was added by Custom.
- ;; If you edit it by hand, you could mess it up, so be careful.
- ;; Your init file should contain only one such instance.
- ;; If there is more than one, they won't work right.
- )
 ;;
 ;;-------------------------------------
 ;; rjsx-mode
@@ -356,7 +358,7 @@
 (add-hook 'rjsx-mode-hook
           (lambda ()
             (setq indent-tabs-mode nil) ;;インデントはタブではなくスペース
-            (setq js-indent-level 2) ;;スペースは２つ、デフォルトは4
+            (setq-local js-indent-level 2) ;;スペースは２つ、デフォルトは4
             (setq js2-strict-missing-semi-warning nil))) ;;行末のセミコロンの警告はオフ
 
 (with-eval-after-load 'rjsx-mode
@@ -371,7 +373,8 @@
 
 (add-hook 'rjsx-mode-hook
           (lambda ()
-            (when (string-equal "js" (file-name-extension buffer-file-name))
+            (when (and buffer-file-name
+                       (string-equal "js" (file-name-extension buffer-file-name)))
               (setup-tide-mode))))
 ;; configure jsx-tide checker to run after your default jsx checker
 ;;(flycheck-add-next-checker 'javascript-eslint 'jsx-tide 'append)

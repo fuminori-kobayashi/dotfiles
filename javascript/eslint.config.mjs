@@ -31,4 +31,9 @@ export default [
             '@stylistic/space-infix-ops': ['error', { int32Hint: false }],
         },
     },
+    {
+        // このファイル自身など、.mjs は ES Modules として解析する
+        files: ['**/*.mjs'],
+        languageOptions: { sourceType: 'module' },
+    },
 ];
